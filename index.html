@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1320">
+<title>Whistle Lab | R-05-01-A0</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1320;--panel:#142133;--line:#2b3d50;--ink:#edf4fb;--muted:#9eb0c1;--accent:#b9dce6;--good:#9be8ac;--warn:#f0cb93;--bad:#ffb4aa}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 system-ui,-apple-system,sans-serif}main{max-width:480px;margin:auto;padding:12px 12px max(18px,env(safe-area-inset-bottom))}h1{font-size:24px;margin:0;color:var(--accent)}h2{font-size:15px;margin:0 0 8px}p{margin:4px 0}small,.muted{color:var(--muted);font-size:12px}section{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:12px;margin:12px 0}label{display:block;margin:8px 0 4px;color:var(--muted)}button,select,input,textarea{font:inherit;color:var(--ink);border:1px solid var(--line);border-radius:4px;background:var(--bg);padding:9px;min-height:44px;max-width:100%}button{font-weight:650;cursor:pointer;touch-action:manipulation}button.primary{background:var(--accent);color:var(--bg)}button.danger{color:var(--bad);border-color:#935b57}button:disabled,select:disabled,input:disabled{opacity:.5;cursor:default}input[type=range]{width:100%;padding:0;accent-color:var(--accent)}select,textarea{width:100%}textarea{min-height:70px} .row{display:flex;align-items:center;justify-content:space-between;gap:8px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.grid>*{min-width:0}.full{width:100%}.tag{font-size:12px;font-weight:700;white-space:nowrap;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:3px 7px}.tag[data-state=running]{color:var(--good);border-color:#427e54}.tag[data-state=starting],.tag[data-state=closing]{color:var(--warn)}.tag[data-state=error]{color:var(--bad)}.bar{height:14px;background:var(--bg);border:1px solid var(--line);border-radius:4px;overflow:hidden;margin:8px 0}.bar>div{height:100%;width:0;background:var(--good)}.value{font-variant-numeric:tabular-nums;color:var(--accent)}.readout{background:var(--bg);padding:8px;border:1px solid var(--line);border-radius:4px;min-height:48px;overflow-wrap:anywhere}.readout b{display:block}.status{min-height:42px;overflow-wrap:anywhere;color:var(--muted)}.log{white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.45 ui-monospace,monospace;background:var(--bg);padding:8px;border:1px solid var(--line);max-height:250px;overflow:auto;min-height:74px}.log p{padding:4px 0;border-bottom:1px solid var(--line)}details summary{cursor:pointer;color:var(--accent);min-height:44px;padding-top:8px}.check{display:flex;align-items:center;gap:8px;margin:4px 0}.check input{min-height:22px;width:22px;flex:none;accent-color:var(--accent)}.check span{color:var(--ink)}.notice{padding:8px;border-left:3px solid var(--warn);color:var(--warn);font-size:12px}.spaced{margin-top:8px}.sr{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+</style>
+</head>
+<body>
+<main>
+<header><div class="row"><h1>Whistle Lab</h1><span class="tag">R-05-01-A0</span></div><p class="muted">独立検証版 · Audio Test v1.0</p></header>
+<p class="notice">音量を小さくしてから開始。イヤホン推奨。マイク入力を直接再生しません。測定値は未校正です。</p>
+<section>
+<div class="row"><h2>マイク入力</h2><span id="micState" class="tag">停止中</span></div>
+<div class="bar" role="meter" aria-label="入力レベル" aria-valuemin="-90" aria-valuemax="0" aria-valuenow="-90" id="meter"><div id="meterFill"></div></div>
+<div class="row"><small>入力レベル</small><b id="level" class="value">— dBFS</b></div>
+<div class="grid spaced"><button class="primary" id="micStart">マイク開始</button><button id="micStop" disabled>マイク停止</button></div>
+<p id="micMessage" class="status" role="status">マイクは停止しています。</p>
+</section>
+<section>
+<div class="row"><h2>音声出力</h2><span id="outState" class="tag">停止中</span></div>
+<label for="outputType">テスト信号</label><select id="outputType"><option value="tone">基準音（A4・440 Hz）</option><option value="click">メトロノーム（等間隔クリック）</option></select>
+<div id="bpmRow" hidden><label for="bpm">BPM</label><input type="number" id="bpm" min="20" max="300" value="100" inputmode="numeric" style="width:100%"></div>
+<div class="row"><label for="volume">出力レベル（デジタル設定）</label><b id="volumeLabel" class="value">20%</b></div>
+<input id="volume" type="range" value="20" min="0" max="100" step="5">
+<div class="grid"><button class="primary" id="outStart">音声開始</button><button id="outStop" disabled>音声停止</button></div>
+<p id="outMessage" class="status" role="status">出力は停止しています。</p>
+</section>
+<section>
+<h2>音声処理・接続設定</h2>
+<label for="sessionMode">Audio Session（両機能停止中に変更）</label><select id="sessionMode"><option value="auto">自動管理（推奨）</option><option value="play-and-record">録音・再生併用（対応ブラウザのみ）</option></select>
+<p class="muted" id="sessionHint"></p>
+<label for="environment">検証環境（自己申告）</label><select id="environment"><option>内蔵マイク・内蔵スピーカー</option><option>有線イヤホン</option><option>Bluetoothイヤホン</option><option>iRig 2</option><option>UR22mkII</option><option>TASCAM iXZ</option><option>その他</option></select>
+<div class="grid spaced">
+<div class="readout"><small>AudioContext</small><b id="contextState">なし</b></div>
+<div class="readout"><small>使用中・準備中の機能数</small><b id="ownerCount">0</b></div>
+<div class="readout"><small>サンプルレート</small><b id="rate">—</b></div>
+<div class="readout"><small>同時処理</small><b id="duplex">停止</b></div>
+</div>
+<p class="muted spaced" id="trackInfo">マイク情報：—</p>
+<p class="muted" id="sessionInfo">Audio Session：—</p>
+<p class="muted">APIの「動作中」は実際に音が聴こえること、入力が正しいことを保証しません。</p>
+<button id="allStop" class="danger full spaced">すべて停止</button>
+</section>
+<section>
+<h2>実機検証の記録</h2>
+<label for="scenario">検証項目</label><select id="scenario">
+<option value="TEST-01">TEST-01 単独動作</option><option value="TEST-02A">TEST-02A マイク→音声</option><option value="TEST-02B">TEST-02B 音声→マイク</option><option value="TEST-03">TEST-03 独立停止・再開</option><option value="TEST-04">TEST-04 反復・準備中停止</option><option value="TEST-05">TEST-05 中断・復帰</option><option value="TEST-06">TEST-06 長時間動作</option><option value="MIX">出力音の回り込み</option></select>
+<div class="check"><input type="checkbox" id="heard"><span>出力音を実際に聴いた</span></div>
+<div class="check"><input type="checkbox" id="responded"><span>自分の入力にメーターが反応した</span></div>
+<label for="memo">観察メモ（任意）</label><textarea id="memo" placeholder="例：イヤホン、基準音が聴こえる。マイク停止後も出力が継続。"></textarea>
+<div class="grid"><button class="primary" id="pass">合格を記録</button><button id="fail">不合格を記録</button><button id="snapshot">現在の状態を記録</button><button id="unconfirmed">未確認を記録</button></div>
+<p id="resultStatus" class="status" role="status">判定は手動。各試験の実測結果を記録してください。</p>
+<details><summary>確認手順</summary><ol><li>音量を下げ、マイク・基準音・クリック単独で確認。</li><li>マイク→音声、音声→マイクの両順序で確認。</li><li>両方動作中に片方ずつ停止・再開する。</li><li>開始・停止を10回程度、許可待ち中の停止も試す。</li><li>ロック・タブ移動・機器取り外し後の挙動を確認。意図しない自動再開はしない。</li><li>10秒、1分、必要なら5分・15分の継続試験を行う。</li></ol><p class="muted">回り込み：音声出力中に静かにしてメーターを観察し、自分の発音に反応するか確認。イヤホンとスピーカーを比較。運用上の遅延や音程精度はこの検証では保証しない。</p></details>
+</section>
+<section>
+<div class="row"><h2>イベントログ</h2><span class="tag" id="logCount">0件</span></div>
+<div class="log" id="log"></div>
+<div class="grid spaced"><button id="export">JSON保存</button><button id="copy">ログをコピー</button></div>
+<p id="exportStatus" class="muted" role="status">ログはこのページのメモリ内のみ。ページを閉じる前に保存してください。録音・外部送信なし。</p>
+<textarea id="copyFallback" class="full spaced" hidden readonly aria-label="コピー用ログ"></textarea>
+</section>
+<footer class="muted">HTTPSでマイク利用可能。画面を離れた場合は安全のため停止します。既存のWhistle Labとはデータを共有しません。</footer>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), AC=window.AudioContext||window.webkitAudioContext;
+const t0=performance.now(), events=[], LIMIT=2000;
+let context=null, closing=false, mic=null, out=null, sequence=0, level=null, raf=0, lastPaint=0, lastCtx='none', closedError=false, dropped=0;
+const now=()=>Math.round((performance.now()-t0)*10)/10;
+const msg=(id,s)=>$(id).textContent=s;
+const errorText=e=>String(e?.message||e||'不明');
+function log(event,data={}){
+  if(events.length>=LIMIT){events.shift();dropped++;}
+  const record={ms:now(),event,environment:$('environment').value,...data};events.push(record);
+  const el=document.createElement('p');el.textContent=(record.ms/1000).toFixed(3)+'s '+event+(Object.keys(data).length?' · '+JSON.stringify(data):'');$('log').append(el);
+  while($('log').children.length>100)$('log').firstChild.remove();$('log').scrollTop=$('log').scrollHeight;msg('logCount',events.length+'件'+(dropped?'（超過 '+dropped+'）':''));
+}
+const sessionSupported=()=>{try{return !!navigator.audioSession&&'type' in navigator.audioSession;}catch{return false;}};
+function sessionState(){try{return sessionSupported()?navigator.audioSession.type:'非対応';}catch{return '取得不可';}}
+function applySession(type){if(!sessionSupported())return;try{navigator.audioSession.type=type;log('Audio Session 設定',{requested:type,actual:sessionState()});}catch(e){log('Audio Session 設定失敗',{requested:type,error:errorText(e)});}}
+function trackInfo(track){if(!track)return null;const a=track.getSettings?.()||{};const info={label:track.label||'不明',state:track.readyState,muted:track.muted};for(const k of ['sampleRate','channelCount','echoCancellation','noiseSuppression','autoGainControl'])info[k]=a[k]??'不明';return info;}
+function tag(id,job){const e=$(id),s=job?.state||'idle';e.dataset.state=s;e.textContent=({idle:'停止中',starting:'準備中',running:'動作中',error:'異常'})[s]||s;}
+function snapshot(){return {contextState:context?.state|| (closing?'closing':'none'),contexts:context?1:0,mic:mic?.state||'idle',output:out?.state||'idle',signal:out?.kind||null,bpm:out?.bpm??null,volume:out?.level??null,skippedClicks:out?.skipped??null,sampleRate:context?.sampleRate??null,sessionRequested:$('sessionMode').value,sessionActual:sessionState(),track:trackInfo(mic?.track),rmsDbfs:Number.isFinite(level)?Math.round(level*10)/10:null};}
+function render(){
+  tag('micState',mic);tag('outState',out);$('micStart').disabled=!!mic||closing||closedError;$('micStop').disabled=!mic;$('outStart').disabled=!!out||closing||closedError;$('outStop').disabled=!out;
+  $('sessionMode').disabled=!!context||closing||closedError;$('outputType').disabled=!!out;$('bpm').disabled=!!out;$('volume').disabled=!!out;msg('volumeLabel',$('volume').value+'%');
+  $('bpmRow').hidden=$('outputType').value!=='click';msg('contextState',closing?'終了処理中':closedError?'終了エラー':context?.state||'なし');msg('ownerCount',Number(!!mic)+Number(!!out));msg('rate',context?context.sampleRate+' Hz':'—');
+  msg('duplex',mic?.state==='running'&&out?.state==='running'&&context?.state==='running'?'API動作中':'なし');
+  const tr=trackInfo(mic?.track);msg('trackInfo',tr?'入力：'+tr.label+' / 状態 '+tr.state+(tr.muted?'（ミュート）':'')+' / AGC '+tr.autoGainControl+' / 雑音抑制 '+tr.noiseSuppression+' / エコー除去 '+tr.echoCancellation+' / 入力レート '+tr.sampleRate:'マイク情報：—');
+  msg('sessionInfo','Audio Session：'+sessionState());msg('sessionHint',sessionSupported()?'設定の有効性・実際の音声経路は実機で確認。':'このブラウザでは指定不可。自動管理で検証します。');
+  updateMeter(level);
+}
+function updateMeter(db){const clamped=Number.isFinite(db)?Math.max(-90,Math.min(0,db)):-90;$('meterFill').style.width=((clamped+90)/90*100)+'%';$('meter').setAttribute('aria-valuenow',String(clamped));msg('level',Number.isFinite(db)?db.toFixed(1)+' dBFS':'— dBFS');}
+function timeout(p,ms){let id;return Promise.race([p,new Promise((_,reject)=>{id=setTimeout(()=>reject(Error('音声処理の起動がタイムアウトしました')),ms);})]).finally(()=>clearTimeout(id));}
+function stateChanged(c){if(context!==c)return;const s=c.state;if(s!==lastCtx){lastCtx=s;log('AudioContext 状態',{state:s});}render();
+  if((s==='interrupted'||s==='closed'||s==='suspended')&&(mic?.state==='running'||out?.state==='running'))stopAll('音声処理が中断されました。手動で再開してください。');
+}
+function acquire(){
+  if(closing||closedError)throw Error('終了処理中または異常状態です。再試行またはページを開き直してください。');
+  if(!AC)throw Error('Web Audio非対応');
+  if(!context){applySession($('sessionMode').value);context=new AC();const c=context;c.addEventListener?.('statechange',()=>stateChanged(c));lastCtx=c.state;log('AudioContext 生成',{sampleRate:c.sampleRate,state:c.state});}
+  const c=context;
+  // Called directly from the user's click, before awaiting input permission.
+  const ready=c.state==='running'?Promise.resolve():timeout(c.resume(),5000);
+  render();return {c,ready};
+}
+function release(){if(mic||out||!context||closing)return;const c=context;closing=true;render();log('AudioContext 終了開始');
+  Promise.resolve().then(()=>c.state==='closed'?undefined:c.close()).then(()=>{if(context===c)context=null;applySession('auto');log('AudioContext 解放');}).catch(e=>{closedError=true;log('AudioContext 終了失敗',{error:errorText(e)});msg('micMessage','終了に失敗。ページを開き直してください。');msg('outMessage','終了に失敗。ページを開き直してください。');}).finally(()=>{closing=false;render();});
+}
+function stopTracks(stream){try{stream?.getTracks().forEach(t=>t.stop());}catch{}}
+function processMeter(j,t){if(mic!==j||j.state!=='running')return;raf=requestAnimationFrame(n=>processMeter(j,n));if(t-lastPaint<100)return;lastPaint=t;try{j.an.getFloatTimeDomainData(j.wave);let sum=0;for(const x of j.wave)sum+=x*x;level=20*Math.log10(Math.max(1e-9,Math.sqrt(sum/j.wave.length)));updateMeter(level);}catch(e){log('入力読み取り失敗',{error:errorText(e)});stopMic('入力読み取りに失敗しました。');}}
+async function startMic(){
+  if(mic||closing||closedError)return;
+  const j={id:++sequence,state:'starting',stream:null,track:null,source:null,an:null};mic=j;msg('micMessage','準備・マイクの許可を待っています。');log('マイク開始要求',{id:j.id});render();
+  try{
+    if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia)throw Error('HTTPSまたはlocalhostで開いてください。');
+    const {c,ready}=acquire();j.ctx=c;
+    await ready;if(mic!==j)return;if(c.state!=='running')throw Error('音声処理が動作状態ではありません。');
+    // Permission can remain pending indefinitely. Stop invalidates this job;
+    // if permission eventually succeeds, its tracks are immediately stopped.
+    const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:1},video:false});
+    if(mic!==j||context!==c||document.hidden){stopTracks(stream);log('取消済みマイク要求を解放',{id:j.id});if(mic===j)stopMic('画面を離れたため停止しました。');return;}
+    j.stream=stream;j.track=stream.getAudioTracks()[0];if(!j.track)throw Error('音声トラックがありません。');
+    if(c.state!=='running')await timeout(c.resume(),5000);
+    if(mic!==j||context!==c)return;
+    if(c.state!=='running')throw Error('音声処理が中断されています。');
+    j.source=c.createMediaStreamSource(stream);j.an=c.createAnalyser();j.an.fftSize=8192;j.an.smoothingTimeConstant=.12;j.source.connect(j.an);j.wave=new Float32Array(j.an.fftSize);
+    for(const name of ['mute','unmute','ended'])j.track.addEventListener(name,()=>{if(mic!==j)return;log('マイク '+name,{track:trackInfo(j.track)});render();if(name==='ended')stopMic('入力が切断されました。');});
+    j.state='running';msg('micMessage','入力処理中。声や楽器にメーターが反応するか確認。');log('マイク開始',{track:trackInfo(j.track)});render();lastPaint=0;raf=requestAnimationFrame(t=>processMeter(j,t));
+  }catch(e){if(mic===j){log('マイク開始失敗',{error:errorText(e)});stopMic('開始失敗：'+errorText(e));}}
+}
+function stopMic(reason='マイクを停止しました。'){const j=mic;if(!j)return;mic=null;cancelAnimationFrame(raf);raf=0;try{j.source?.disconnect();j.an?.disconnect();}catch{}stopTracks(j.stream);level=null;msg('micMessage',reason);log('マイク停止',{id:j.id,reason});render();release();}
+function makeClick(j,time){const c=j.ctx,osc=c.createOscillator(),gain=c.createGain(),node={osc,gain};j.nodes.add(node);osc.type='sine';osc.frequency.setValueAtTime(1050,time);gain.gain.setValueAtTime(0,time);gain.gain.linearRampToValueAtTime(j.level*.65,time+.002);gain.gain.linearRampToValueAtTime(0,time+.025);osc.connect(gain);gain.connect(j.bus);osc.onended=()=>{j.nodes.delete(node);try{osc.disconnect();gain.disconnect();}catch{}};osc.start(time);osc.stop(time+.025);}
+function pump(j){if(out!==j||j.state!=='running')return;try{const c=j.ctx;if(c.state!=='running'){stopOut('音声処理が中断されました。');return;}const t=c.currentTime;if(j.origin+j.next*j.step<t+.004){const next=Math.max(j.next,Math.ceil((t+.004-j.origin)/j.step));j.skipped+=next-j.next;if(next>j.next)log('クリック予約欠落',{count:next-j.next,total:j.skipped});j.next=next;}let n=0;while(j.origin+j.next*j.step<=t+.12&&n++<16){makeClick(j,j.origin+j.next*j.step);j.next++;}j.timer=setTimeout(()=>pump(j),25);}catch(e){log('クリック処理失敗',{error:errorText(e)});stopOut('クリック停止：'+errorText(e));}}
+async function startOut(){
+  if(out||closing||closedError)return;
+  const kind=$('outputType').value,bpm=Number($('bpm').value);
+  if(kind==='click'&&(!Number.isInteger(bpm)||bpm<20||bpm>300)){msg('outMessage','BPMは20〜300の整数で入力してください。');return;}
+  const j={id:++sequence,state:'starting',kind,bpm:kind==='click'?bpm:null,level:Number($('volume').value)*.0005,nodes:new Set(),skipped:0,timer:0};out=j;msg('outMessage','音声準備中。');log('音声開始要求',{id:j.id,kind,volume:$('volume').value,bpm:j.bpm});render();
+  try{
+    const {c,ready}=acquire();j.ctx=c;await ready;if(out!==j||context!==c)return;if(c.state!=='running')throw Error('音声処理が動作していません。');
+    j.bus=c.createGain();j.bus.gain.value=1;j.bus.connect(c.destination);
+    if(kind==='tone'){const osc=c.createOscillator(),gain=c.createGain(),time=c.currentTime+.015;const node={osc,gain};j.nodes.add(node);osc.type='sine';osc.frequency.setValueAtTime(440,time);gain.gain.setValueAtTime(0,time);gain.gain.linearRampToValueAtTime(j.level,time+.03);osc.connect(gain);gain.connect(j.bus);osc.start(time);}
+    j.state='running';if(kind==='click'){j.step=60/bpm;j.origin=c.currentTime+.06;j.next=0;pump(j);}
+    if(out!==j)return;msg('outMessage',j.level===0?'API動作中・無音設定。':'API動作中。実際に音が聴こえるか確認。');log('音声開始',{kind,bpm:j.bpm,level:j.level});render();
+  }catch(e){if(out===j){log('音声開始失敗',{error:errorText(e)});stopOut('開始失敗：'+errorText(e));}}
+}
+function stopOut(reason='音声を停止しました。'){const j=out;if(!j)return;out=null;clearTimeout(j.timer);try{j.bus?.disconnect();}catch{}for(const {osc,gain} of j.nodes){try{osc.onended=null;osc.stop();}catch{}try{osc.disconnect();gain.disconnect();}catch{}}j.nodes.clear();msg('outMessage',reason);log('音声停止',{id:j.id,reason,skippedClicks:j.skipped});render();release();}
+function stopAll(reason='すべて停止しました。'){const had=!!mic||!!out;stopMic(reason);stopOut(reason);if(had)log('全機能停止要求',{reason});release();render();}
+function exportObject(){return {app:'Whistle Lab DEV Audio Test',version:'R-05-01-A0-v1.0',createdAt:new Date().toISOString(),scope:'diagnostic only; no recorded audio',droppedEvents:dropped,summary:snapshot(),events};}
+function result(kind){log('手動判定',{scenario:$('scenario').value,result:kind,heard:$('heard').checked,inputResponded:$('responded').checked,memo:$('memo').value.slice(0,1000),...snapshot()});msg('resultStatus',kind+'を記録しました。');}
+$('micStart').onclick=startMic;$('micStop').onclick=()=>stopMic();$('outStart').onclick=startOut;$('outStop').onclick=()=>stopOut();$('allStop').onclick=()=>stopAll();
+$('volume').oninput=render;$('outputType').onchange=render;$('sessionMode').onchange=()=>{log('Audio Session 設定選択',{requested:$('sessionMode').value});render();};
+$('environment').onchange=()=>log('検証環境変更');$('scenario').onchange=()=>{$('heard').checked=false;$('responded').checked=false;msg('resultStatus','検証項目を変更しました。');};
+$('pass').onclick=()=>result('合格');$('fail').onclick=()=>result('不合格');$('unconfirmed').onclick=()=>result('未確認');$('snapshot').onclick=()=>{log('状態記録',snapshot());msg('resultStatus','状態を記録しました。');};
+$('export').onclick=()=>{try{const stamp=new Date().toISOString().replace(/[:.]/g,'-'),blob=new Blob([JSON.stringify(exportObject(),null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='Whistle_Lab_A0_log_'+stamp+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);msg('exportStatus','JSONのダウンロードを開始しました。端末で保存を確認してください。');}catch(e){msg('exportStatus','JSON保存失敗：'+errorText(e));}};
+$('copy').onclick=async()=>{const value=JSON.stringify(exportObject(),null,2);try{await navigator.clipboard.writeText(value);msg('exportStatus','ログをコピーしました。');$('copyFallback').hidden=true;}catch{$('copyFallback').value=value;$('copyFallback').hidden=false;$('copyFallback').focus();$('copyFallback').select();msg('exportStatus','自動コピー不可。表示されたログを手動でコピーしてください。');}};
+document.addEventListener('visibilitychange',()=>{if(document.hidden){log('ページ非表示');stopAll('画面を離れたため停止しました。');}else{log('ページ表示');render();}});
+window.addEventListener('pagehide',()=>stopAll('ページ終了のため停止しました。'));
+navigator.mediaDevices?.addEventListener?.('devicechange',()=>{log('機器変更通知',{track:trackInfo(mic?.track)});render();});
+log('検証ページ初期化',{secure:window.isSecureContext,audioContext:!!AC,mediaDevices:!!navigator.mediaDevices,sessionSupported:sessionSupported()});render();
+</script>
+</body>
+</html>
