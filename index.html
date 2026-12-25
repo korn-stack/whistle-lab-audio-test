@@ -12,7 +12,7 @@
 </head>
 <body>
 <main>
-<header><div class="row"><h1>Whistle Lab</h1><span class="tag">R-05-01-A0</span></div><p class="muted">独立検証版 · Audio Test v1.1</p></header>
+<header><div class="row"><h1>Whistle Lab</h1><span class="tag">R-05-01-A0</span></div><p class="muted">独立検証版 · Audio Test v1.2</p></header>
 <p class="notice">音量を小さくしてから開始。イヤホン推奨。マイク入力を直接再生しません。測定値は未校正です。</p>
 <section>
 <div class="row"><h2>マイク入力</h2><span id="micState" class="tag">停止中</span></div>
@@ -25,9 +25,9 @@
 <div class="row"><h2>音声出力</h2><span id="outState" class="tag">停止中</span></div>
 <label for="outputType">テスト信号</label><select id="outputType"><option value="tone">基準音（A4・440 Hz）</option><option value="click">メトロノーム（等間隔クリック）</option></select>
 <div id="bpmRow" hidden><label for="bpm">BPM</label><input type="number" id="bpm" min="20" max="300" value="100" inputmode="numeric" style="width:100%"></div>
-<div class="row"><label for="volume">出力レベル（デジタル設定）</label><b id="volumeLabel" class="value">5%</b></div>
-<input id="volume" type="range" value="5" min="0" max="100" step="5">
-<p class="muted">初期値5%（旧版20%相当）。再生中も調整できます。少しずつ上げてください。</p>
+<div class="row"><label for="volume">出力レベル（デジタル設定）</label><b id="volumeLabel" class="value">1%</b></div>
+<input id="volume" type="range" value="1" min="0" max="100" step="1">
+<p class="muted">初期値1%（v1.1の5%と同じ出力）。再生中も1%刻みで調整できます。最大音量が上がっています。少しずつ上げてください。</p>
 <div class="grid"><button class="primary" id="outStart">音声開始</button><button id="outStop" disabled>音声停止</button></div>
 <p id="outMessage" class="status" role="status">出力は停止しています。</p>
 </section>
@@ -136,7 +136,7 @@ async function startMic(){
   }catch(e){if(mic===j){log('マイク開始失敗',{error:errorText(e)});stopMic('開始失敗：'+errorText(e));}}
 }
 function stopMic(reason='マイクを停止しました。'){const j=mic;if(!j)return;mic=null;cancelAnimationFrame(raf);raf=0;try{j.source?.disconnect();j.an?.disconnect();}catch{}stopTracks(j.stream);level=null;msg('micMessage',reason);log('マイク停止',{id:j.id,reason});render();release();}
-function outputLevel(){return Math.max(0,Math.min(100,Number($('volume').value)||0))*.002;}
+function outputLevel(){const p=Math.max(0,Math.min(100,Number($('volume').value)||0));return p<=1?p*.01:.01+(p-1)*.79/99;}
 function changeVolume(){
   const j=out;
   if(j){
@@ -166,7 +166,7 @@ async function startOut(){
 }
 function stopOut(reason='音声を停止しました。'){const j=out;if(!j)return;out=null;clearTimeout(j.timer);try{j.bus?.disconnect();}catch{}for(const {osc,gain} of j.nodes){try{osc.onended=null;osc.stop();}catch{}try{osc.disconnect();gain.disconnect();}catch{}}j.nodes.clear();msg('outMessage',reason);log('音声停止',{id:j.id,reason,skippedClicks:j.skipped});render();release();}
 function stopAll(reason='すべて停止しました。'){const had=!!mic||!!out;stopMic(reason);stopOut(reason);if(had)log('全機能停止要求',{reason});release();render();}
-function exportObject(){return {app:'Whistle Lab DEV Audio Test',version:'R-05-01-A0-v1.1',createdAt:new Date().toISOString(),scope:'diagnostic only; no recorded audio',droppedEvents:dropped,summary:snapshot(),events};}
+function exportObject(){return {app:'Whistle Lab DEV Audio Test',version:'R-05-01-A0-v1.2',createdAt:new Date().toISOString(),scope:'diagnostic only; no recorded audio',droppedEvents:dropped,summary:snapshot(),events};}
 function result(kind){log('手動判定',{scenario:$('scenario').value,result:kind,heard:$('heard').checked,inputResponded:$('responded').checked,memo:$('memo').value.slice(0,1000),...snapshot()});msg('resultStatus',kind+'を記録しました。');}
 $('micStart').onclick=startMic;$('micStop').onclick=()=>stopMic();$('outStart').onclick=startOut;$('outStop').onclick=()=>stopOut();$('allStop').onclick=()=>stopAll();
 $('volume').oninput=changeVolume;$('volume').onchange=()=>{changeVolume();log('出力レベル変更',{percent:Number($('volume').value),level:outputLevel()});};$('outputType').onchange=render;$('sessionMode').onchange=()=>{log('Audio Session 設定選択',{requested:$('sessionMode').value});render();};
