@@ -12,7 +12,7 @@
 </head>
 <body>
 <main>
-<header><div class="row"><h1>Whistle Lab</h1><span class="tag">R-05-01-A0</span></div><p class="muted">独立検証版 · Audio Test v1.0</p></header>
+<header><div class="row"><h1>Whistle Lab</h1><span class="tag">R-05-01-A0</span></div><p class="muted">独立検証版 · Audio Test v1.1</p></header>
 <p class="notice">音量を小さくしてから開始。イヤホン推奨。マイク入力を直接再生しません。測定値は未校正です。</p>
 <section>
 <div class="row"><h2>マイク入力</h2><span id="micState" class="tag">停止中</span></div>
@@ -25,8 +25,9 @@
 <div class="row"><h2>音声出力</h2><span id="outState" class="tag">停止中</span></div>
 <label for="outputType">テスト信号</label><select id="outputType"><option value="tone">基準音（A4・440 Hz）</option><option value="click">メトロノーム（等間隔クリック）</option></select>
 <div id="bpmRow" hidden><label for="bpm">BPM</label><input type="number" id="bpm" min="20" max="300" value="100" inputmode="numeric" style="width:100%"></div>
-<div class="row"><label for="volume">出力レベル（デジタル設定）</label><b id="volumeLabel" class="value">20%</b></div>
-<input id="volume" type="range" value="20" min="0" max="100" step="5">
+<div class="row"><label for="volume">出力レベル（デジタル設定）</label><b id="volumeLabel" class="value">5%</b></div>
+<input id="volume" type="range" value="5" min="0" max="100" step="5">
+<p class="muted">初期値5%（旧版20%相当）。再生中も調整できます。少しずつ上げてください。</p>
 <div class="grid"><button class="primary" id="outStart">音声開始</button><button id="outStop" disabled>音声停止</button></div>
 <p id="outMessage" class="status" role="status">出力は停止しています。</p>
 </section>
@@ -88,7 +89,7 @@ function tag(id,job){const e=$(id),s=job?.state||'idle';e.dataset.state=s;e.text
 function snapshot(){return {contextState:context?.state|| (closing?'closing':'none'),contexts:context?1:0,mic:mic?.state||'idle',output:out?.state||'idle',signal:out?.kind||null,bpm:out?.bpm??null,volume:out?.level??null,skippedClicks:out?.skipped??null,sampleRate:context?.sampleRate??null,sessionRequested:$('sessionMode').value,sessionActual:sessionState(),track:trackInfo(mic?.track),rmsDbfs:Number.isFinite(level)?Math.round(level*10)/10:null};}
 function render(){
   tag('micState',mic);tag('outState',out);$('micStart').disabled=!!mic||closing||closedError;$('micStop').disabled=!mic;$('outStart').disabled=!!out||closing||closedError;$('outStop').disabled=!out;
-  $('sessionMode').disabled=!!context||closing||closedError;$('outputType').disabled=!!out;$('bpm').disabled=!!out;$('volume').disabled=!!out;msg('volumeLabel',$('volume').value+'%');
+  $('sessionMode').disabled=!!context||closing||closedError;$('outputType').disabled=!!out;$('bpm').disabled=!!out;$('volume').disabled=false;msg('volumeLabel',$('volume').value+'%');
   $('bpmRow').hidden=$('outputType').value!=='click';msg('contextState',closing?'終了処理中':closedError?'終了エラー':context?.state||'なし');msg('ownerCount',Number(!!mic)+Number(!!out));msg('rate',context?context.sampleRate+' Hz':'—');
   msg('duplex',mic?.state==='running'&&out?.state==='running'&&context?.state==='running'?'API動作中':'なし');
   const tr=trackInfo(mic?.track);msg('trackInfo',tr?'入力：'+tr.label+' / 状態 '+tr.state+(tr.muted?'（ミュート）':'')+' / AGC '+tr.autoGainControl+' / 雑音抑制 '+tr.noiseSuppression+' / エコー除去 '+tr.echoCancellation+' / 入力レート '+tr.sampleRate:'マイク情報：—');
@@ -135,27 +136,40 @@ async function startMic(){
   }catch(e){if(mic===j){log('マイク開始失敗',{error:errorText(e)});stopMic('開始失敗：'+errorText(e));}}
 }
 function stopMic(reason='マイクを停止しました。'){const j=mic;if(!j)return;mic=null;cancelAnimationFrame(raf);raf=0;try{j.source?.disconnect();j.an?.disconnect();}catch{}stopTracks(j.stream);level=null;msg('micMessage',reason);log('マイク停止',{id:j.id,reason});render();release();}
-function makeClick(j,time){const c=j.ctx,osc=c.createOscillator(),gain=c.createGain(),node={osc,gain};j.nodes.add(node);osc.type='sine';osc.frequency.setValueAtTime(1050,time);gain.gain.setValueAtTime(0,time);gain.gain.linearRampToValueAtTime(j.level*.65,time+.002);gain.gain.linearRampToValueAtTime(0,time+.025);osc.connect(gain);gain.connect(j.bus);osc.onended=()=>{j.nodes.delete(node);try{osc.disconnect();gain.disconnect();}catch{}};osc.start(time);osc.stop(time+.025);}
+function outputLevel(){return Math.max(0,Math.min(100,Number($('volume').value)||0))*.002;}
+function changeVolume(){
+  const j=out;
+  if(j){
+    j.level=outputLevel();
+    if(j.bus){
+      const t=j.ctx.currentTime,g=j.bus.gain;
+      g.cancelScheduledValues(t);g.setTargetAtTime(j.level,t,.015);
+    }
+    if(j.state==='running')msg('outMessage',j.level===0?'API動作中・無音設定。':'API動作中。実際に音が聴こえるか確認。');
+  }
+  render();
+}
+function makeClick(j,time){const c=j.ctx,osc=c.createOscillator(),gain=c.createGain(),node={osc,gain};j.nodes.add(node);osc.type='sine';osc.frequency.setValueAtTime(1050,time);gain.gain.setValueAtTime(0,time);gain.gain.linearRampToValueAtTime(.65,time+.002);gain.gain.linearRampToValueAtTime(0,time+.025);osc.connect(gain);gain.connect(j.bus);osc.onended=()=>{j.nodes.delete(node);try{osc.disconnect();gain.disconnect();}catch{}};osc.start(time);osc.stop(time+.025);}
 function pump(j){if(out!==j||j.state!=='running')return;try{const c=j.ctx;if(c.state!=='running'){stopOut('音声処理が中断されました。');return;}const t=c.currentTime;if(j.origin+j.next*j.step<t+.004){const next=Math.max(j.next,Math.ceil((t+.004-j.origin)/j.step));j.skipped+=next-j.next;if(next>j.next)log('クリック予約欠落',{count:next-j.next,total:j.skipped});j.next=next;}let n=0;while(j.origin+j.next*j.step<=t+.12&&n++<16){makeClick(j,j.origin+j.next*j.step);j.next++;}j.timer=setTimeout(()=>pump(j),25);}catch(e){log('クリック処理失敗',{error:errorText(e)});stopOut('クリック停止：'+errorText(e));}}
 async function startOut(){
   if(out||closing||closedError)return;
   const kind=$('outputType').value,bpm=Number($('bpm').value);
   if(kind==='click'&&(!Number.isInteger(bpm)||bpm<20||bpm>300)){msg('outMessage','BPMは20〜300の整数で入力してください。');return;}
-  const j={id:++sequence,state:'starting',kind,bpm:kind==='click'?bpm:null,level:Number($('volume').value)*.0005,nodes:new Set(),skipped:0,timer:0};out=j;msg('outMessage','音声準備中。');log('音声開始要求',{id:j.id,kind,volume:$('volume').value,bpm:j.bpm});render();
+  const j={id:++sequence,state:'starting',kind,bpm:kind==='click'?bpm:null,level:outputLevel(),nodes:new Set(),skipped:0,timer:0};out=j;msg('outMessage','音声準備中。');log('音声開始要求',{id:j.id,kind,volume:$('volume').value,bpm:j.bpm});render();
   try{
     const {c,ready}=acquire();j.ctx=c;await ready;if(out!==j||context!==c)return;if(c.state!=='running')throw Error('音声処理が動作していません。');
-    j.bus=c.createGain();j.bus.gain.value=1;j.bus.connect(c.destination);
-    if(kind==='tone'){const osc=c.createOscillator(),gain=c.createGain(),time=c.currentTime+.015;const node={osc,gain};j.nodes.add(node);osc.type='sine';osc.frequency.setValueAtTime(440,time);gain.gain.setValueAtTime(0,time);gain.gain.linearRampToValueAtTime(j.level,time+.03);osc.connect(gain);gain.connect(j.bus);osc.start(time);}
+    j.bus=c.createGain();j.bus.gain.value=j.level;j.bus.connect(c.destination);
+    if(kind==='tone'){const osc=c.createOscillator(),gain=c.createGain(),time=c.currentTime+.015;const node={osc,gain};j.nodes.add(node);osc.type='sine';osc.frequency.setValueAtTime(440,time);gain.gain.setValueAtTime(0,time);gain.gain.linearRampToValueAtTime(1,time+.03);osc.connect(gain);gain.connect(j.bus);osc.start(time);}
     j.state='running';if(kind==='click'){j.step=60/bpm;j.origin=c.currentTime+.06;j.next=0;pump(j);}
     if(out!==j)return;msg('outMessage',j.level===0?'API動作中・無音設定。':'API動作中。実際に音が聴こえるか確認。');log('音声開始',{kind,bpm:j.bpm,level:j.level});render();
   }catch(e){if(out===j){log('音声開始失敗',{error:errorText(e)});stopOut('開始失敗：'+errorText(e));}}
 }
 function stopOut(reason='音声を停止しました。'){const j=out;if(!j)return;out=null;clearTimeout(j.timer);try{j.bus?.disconnect();}catch{}for(const {osc,gain} of j.nodes){try{osc.onended=null;osc.stop();}catch{}try{osc.disconnect();gain.disconnect();}catch{}}j.nodes.clear();msg('outMessage',reason);log('音声停止',{id:j.id,reason,skippedClicks:j.skipped});render();release();}
 function stopAll(reason='すべて停止しました。'){const had=!!mic||!!out;stopMic(reason);stopOut(reason);if(had)log('全機能停止要求',{reason});release();render();}
-function exportObject(){return {app:'Whistle Lab DEV Audio Test',version:'R-05-01-A0-v1.0',createdAt:new Date().toISOString(),scope:'diagnostic only; no recorded audio',droppedEvents:dropped,summary:snapshot(),events};}
+function exportObject(){return {app:'Whistle Lab DEV Audio Test',version:'R-05-01-A0-v1.1',createdAt:new Date().toISOString(),scope:'diagnostic only; no recorded audio',droppedEvents:dropped,summary:snapshot(),events};}
 function result(kind){log('手動判定',{scenario:$('scenario').value,result:kind,heard:$('heard').checked,inputResponded:$('responded').checked,memo:$('memo').value.slice(0,1000),...snapshot()});msg('resultStatus',kind+'を記録しました。');}
 $('micStart').onclick=startMic;$('micStop').onclick=()=>stopMic();$('outStart').onclick=startOut;$('outStop').onclick=()=>stopOut();$('allStop').onclick=()=>stopAll();
-$('volume').oninput=render;$('outputType').onchange=render;$('sessionMode').onchange=()=>{log('Audio Session 設定選択',{requested:$('sessionMode').value});render();};
+$('volume').oninput=changeVolume;$('volume').onchange=()=>{changeVolume();log('出力レベル変更',{percent:Number($('volume').value),level:outputLevel()});};$('outputType').onchange=render;$('sessionMode').onchange=()=>{log('Audio Session 設定選択',{requested:$('sessionMode').value});render();};
 $('environment').onchange=()=>log('検証環境変更');$('scenario').onchange=()=>{$('heard').checked=false;$('responded').checked=false;msg('resultStatus','検証項目を変更しました。');};
 $('pass').onclick=()=>result('合格');$('fail').onclick=()=>result('不合格');$('unconfirmed').onclick=()=>result('未確認');$('snapshot').onclick=()=>{log('状態記録',snapshot());msg('resultStatus','状態を記録しました。');};
 $('export').onclick=()=>{try{const stamp=new Date().toISOString().replace(/[:.]/g,'-'),blob=new Blob([JSON.stringify(exportObject(),null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='Whistle_Lab_A0_log_'+stamp+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);msg('exportStatus','JSONのダウンロードを開始しました。端末で保存を確認してください。');}catch(e){msg('exportStatus','JSON保存失敗：'+errorText(e));}};
